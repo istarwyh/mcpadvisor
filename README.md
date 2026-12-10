@@ -50,8 +50,8 @@ guarantee of five results. Online providers still run alongside offline data.
 
 ### Current source (modern protocol)
 
-Use Node.js 20+ for the application; Inspector 2.10.1 additionally requires Node.js
-22.19+. Use the pinned pnpm 8.15.9 from `package.json`.
+Use Node.js 20+ for the application; [Inspector 2.18.0](./docs/inspector-ui-testing.md)
+has separate development-tool requirements. Use the pinned pnpm 8.15.9 from `package.json`.
 
 ```sh
 git clone https://github.com/istarwyh/mcpadvisor.git

@@ -43,7 +43,7 @@ MCP Advisor 由 `mcpadvisor` 团队开发，该团队获得了 **2025 年首届 
 
 ### 当前源码（现代协议）
 
-应用要求 Node.js 20+；Inspector 2.10.1 还要求 Node.js 22.19+。
+应用要求 Node.js 20+；[Inspector 2.18.0](./docs/inspector-ui-testing.md) 有单独的开发工具要求。
 使用 `package.json` 固定的 pnpm 8.15.9。
 
 ```sh
