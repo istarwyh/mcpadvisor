@@ -278,10 +278,12 @@ test(
       );
       const [packed] = JSON.parse(stdout);
       assert.ok(packed.files.some(file => file.path === 'data/mcp_server_list.json'));
+      // The installed CLI loads native dependencies whose install scripts prepare
+      // their binaries. Leave the pack step script-free, but install normally.
       await execFileAsync(
         'npm',
         [
-          'install', '--prefix', prefix, '--ignore-scripts', '--no-audit',
+          'install', '--prefix', prefix, '--ignore-scripts=false', '--no-audit',
           '--no-fund', '--no-package-lock', join(temp, packed.filename),
         ],
         { cwd: prefix, timeout: 240000, maxBuffer: 4 * 1024 * 1024 },
