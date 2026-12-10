@@ -209,3 +209,51 @@ test(
     assert.deepEqual(client.report.violations, []);
   },
 );
+
+test(
+  'offline MCP reads its catalog from an unrelated working directory',
+  { timeout: 45000 },
+  async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'mcp-offline-cwd-'));
+    const client = startRawClient(fixture, {
+      cwd,
+      env: {
+        PATH: process.env.PATH,
+        ENABLE_CONSOLE_LOGGING: 'false',
+        ENABLE_FILE_LOGGING: 'false',
+      },
+    });
+    try {
+      await client.request('server/discover');
+      const { result } = await client.request('tools/call', {
+        name: 'recommend-mcp-servers',
+        arguments: {
+          taskDescription:
+            'Find MCP servers for reading GitHub repositories and issues',
+          keywords: ['GitHub'],
+        },
+      });
+      assert.equal(result.isError, false);
+      assert.ok(
+        result.content.some(
+          item =>
+            item.type === 'text' &&
+            item.text
+              .split(/\n(?=Server \d+:)/)
+              .some(
+                block =>
+                  /^Title: GitHub$/m.test(block) &&
+                  /^Source URL: https:\/\/github\.com\/modelcontextprotocol\/servers$/m.test(
+                    block,
+                  ),
+              ),
+        ),
+        'the offline result includes GitHub and its source, not an empty match',
+      );
+      assert.deepEqual(client.report.violations, []);
+    } finally {
+      await client.close();
+      await rm(cwd, { recursive: true, force: true });
+    }
+  },
+);
