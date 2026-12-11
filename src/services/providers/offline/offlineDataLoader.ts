@@ -5,21 +5,18 @@
 
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 import logger from '../../../utils/logger.js';
 import { getTextEmbedding } from '../../../utils/embedding.js';
 import { MCPServerResponse } from '../../../types/index.js';
 import { normalizeVector } from '../../../utils/vectorUtils.js';
-import {
-  getMcpServerListPath,
-  getNodeModulesPath,
-} from '../../../utils/pathUtils.js';
+import { getNodeModulesPath } from '../../../utils/pathUtils.js';
 
-/**
- * 默认兜底数据路径
- * 使用路径工具获取路径，确保在打包后和测试环境中都能正确解析
- * 在 Jest 环境中传入 null，路径工具会自动处理
- */
-const DEFAULT_FALLBACK_DATA_PATH = getMcpServerListPath(null);
+// The source and compiled modules have the same depth below the package root.
+// An MCP client can start the installed CLI from any working directory.
+const DEFAULT_FALLBACK_DATA_PATH = fileURLToPath(
+  new URL('../../../../data/mcp_server_list.json', import.meta.url),
+);
 
 // 备用路径，用于在default path无法访问时尝试
 const ALTERNATIVE_FALLBACK_DATA_PATH = getNodeModulesPath(
@@ -43,8 +40,7 @@ export class OfflineDataLoader {
     fallbackDataPath?: string,
     options: { disableFallbackPaths?: boolean } = {},
   ) {
-    this.fallbackDataPath =
-      fallbackDataPath || getMcpServerListPath() || DEFAULT_FALLBACK_DATA_PATH;
+    this.fallbackDataPath = fallbackDataPath || DEFAULT_FALLBACK_DATA_PATH;
     this.disableFallbackPaths = options.disableFallbackPaths || false;
     logger.info(
       `Offline data loader initialized with path: ${this.fallbackDataPath}`,

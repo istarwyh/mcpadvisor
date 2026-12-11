@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath, URL } from 'node:url';
+import { fileURLToPath, pathToFileURL, URL } from 'node:url';
 import process from 'node:process';
 import { startRawClient } from './helpers/raw-stdio-client.mjs';
 
@@ -207,5 +207,174 @@ test(
     }
     assert.equal(client.report.messages.length, 5);
     assert.deepEqual(client.report.violations, []);
+  },
+);
+
+test(
+  'offline MCP reads its catalog from an unrelated working directory',
+  { timeout: 45000 },
+  async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'mcp-offline-cwd-'));
+    const client = startRawClient(fixture, {
+      cwd,
+      env: {
+        PATH: process.env.PATH,
+        ENABLE_CONSOLE_LOGGING: 'false',
+        ENABLE_FILE_LOGGING: 'false',
+      },
+    });
+    try {
+      await client.request('server/discover');
+      const { result } = await client.request('tools/call', {
+        name: 'recommend-mcp-servers',
+        arguments: {
+          taskDescription:
+            'Find MCP servers for reading GitHub repositories and issues',
+          keywords: ['GitHub'],
+        },
+      });
+      assert.equal(result.isError, false);
+      assert.ok(
+        result.content.some(
+          item =>
+            item.type === 'text' &&
+            item.text
+              .split(/\n(?=Server \d+:)/)
+              .some(
+                block =>
+                  /^Title: GitHub$/m.test(block) &&
+                  /^Source URL: https:\/\/github\.com\/modelcontextprotocol\/servers$/m.test(
+                    block,
+                  ),
+              ),
+        ),
+        'the offline result includes GitHub and its source, not an empty match',
+      );
+      assert.deepEqual(client.report.violations, []);
+    } finally {
+      await client.close();
+      await rm(cwd, { recursive: true, force: true });
+    }
+  },
+);
+
+
+test(
+  'npm tarball CLI loads the packaged offline catalog from both working directories',
+  { timeout: 360000 },
+  async () => {
+    const temp = await mkdtemp(join(tmpdir(), 'mcp-packed-offline-'));
+    const prefix = join(temp, 'install');
+    const empty = join(temp, 'empty');
+    const preload = join(temp, 'no-network.mjs');
+    try {
+      await mkdir(prefix);
+      await mkdir(empty);
+      // Exercise the actual distribution, not the source tree or a fixture server.
+      const { stdout } = await execFileAsync(
+        'npm',
+        ['pack', '--ignore-scripts', '--json', '--pack-destination', temp],
+        { cwd: root, timeout: 60000, maxBuffer: 4 * 1024 * 1024 },
+      );
+      const [packed] = JSON.parse(stdout);
+      assert.ok(packed.files.some(file => file.path === 'data/mcp_server_list.json'));
+      // The installed CLI loads native dependencies whose install scripts prepare
+      // their binaries. Leave the pack step script-free, but install normally.
+      await execFileAsync(
+        'npm',
+        [
+          'install', '--prefix', prefix, '--ignore-scripts=false', '--no-audit',
+          '--no-fund', '--no-package-lock', join(temp, packed.filename),
+        ],
+        { cwd: prefix, timeout: 240000, maxBuffer: 4 * 1024 * 1024 },
+      );
+      const installed = join(prefix, 'node_modules', '@xiaohui-wang', 'mcpadvisor');
+      const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'));
+      const cli = join(installed, manifest.bin.mcpadvisor);
+      const installedCatalog = JSON.parse(
+        await readFile(join(installed, 'data', 'mcp_server_list.json'), 'utf8'),
+      );
+      assert.deepEqual(installedCatalog, catalog);
+
+      // Fail network requests at the transport boundary before importing the
+      // real CLI. Providers, catalog, ranking and protocol remain unmodified.
+      await writeFile(preload, [
+        "import http from 'node:http';",
+        "import https from 'node:https';",
+        "import { syncBuiltinESMExports } from 'node:module';",
+        "const offline = () => { throw new Error('Network disabled for packed offline regression'); };",
+        "globalThis.fetch = async () => offline();",
+        "http.request = http.get = https.request = https.get = offline;",
+        "syncBuiltinESMExports();",
+      ].join('\n'));
+      const env = {
+        PATH: process.env.PATH,
+        HOME: temp,
+        NODE_OPTIONS: '--import=' + pathToFileURL(preload).href,
+        ENABLE_CONSOLE_LOGGING: 'false',
+        ENABLE_FILE_LOGGING: 'false',
+      };
+
+      for (const cwd of [empty, prefix]) {
+        const client = startRawClient(cli, { cwd, env });
+        try {
+          const discovery = await client.request('server/discover');
+          assert.deepEqual(discovery.result.supportedVersions, ['2026-07-28']);
+          const { result } = await client.request('tools/call', {
+            name: 'recommend-mcp-servers',
+            arguments: {
+              taskDescription: 'Find MCP servers for reading GitHub repositories and issues',
+              keywords: ['GitHub'],
+            },
+          });
+          assert.equal(result.isError, false, cwd);
+          assert.ok(
+            result.content.some(item =>
+              item.type === 'text' &&
+              item.text.split(/\n(?=Server \d+:)/).some(block =>
+                /^Title: GitHub$/m.test(block) &&
+                /^Source URL: https:\/\/github\.com\/modelcontextprotocol\/servers$/m.test(block),
+              ),
+            ),
+            'packaged GitHub recommendation and source missing from ' + cwd,
+          );
+        } finally {
+          await client.close();
+        }
+        assert.deepEqual(client.report.violations, []);
+        assert.match(
+          client.report.stderr,
+          new RegExp('Successfully added ' + installedCatalog.length + ' fallback entries'),
+        );
+      }
+
+      // Explicit paths must still beat the bundled catalog, including paths
+      // relative to the caller's cwd and the existing setter API.
+      const custom = [{
+        id: 'custom-catalog-regression',
+        name: 'Custom catalog regression',
+        repository: { url: 'https://example.invalid/custom-catalog' },
+      }];
+      await writeFile(join(empty, 'custom.json'), JSON.stringify(custom));
+      const loader = pathToFileURL(join(
+        installed, 'build', 'services', 'providers', 'offline', 'offlineDataLoader.js',
+      )).href;
+      await execFileAsync(process.execPath, [
+        '--input-type=module', '--eval', [
+          "import assert from 'node:assert/strict';",
+          "const { OfflineDataLoader } = await import(process.argv[1]);",
+          "const expected = ['custom-catalog-regression'];",
+          "const explicit = new OfflineDataLoader('custom.json');",
+          "assert.deepEqual((await explicit.loadFallbackData()).map(x => x.id), expected);",
+          "const changed = new OfflineDataLoader();",
+          "changed.setFallbackDataPath('custom.json');",
+          "assert.deepEqual((await changed.loadFallbackData()).map(x => x.id), expected);",
+          "const missing = new OfflineDataLoader('absent.json', { disableFallbackPaths: true });",
+          "assert.deepEqual(await missing.loadFallbackData(), []);",
+        ].join('\n'), loader,
+      ], { cwd: empty, env, timeout: 30000 });
+    } finally {
+      await rm(temp, { recursive: true, force: true });
+    }
   },
 );
