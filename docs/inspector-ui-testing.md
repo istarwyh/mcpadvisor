@@ -1,11 +1,13 @@
 # Inspector v2 UI validation
 
-The generic UI runner uses the official `@modelcontextprotocol/inspector@2.10.1`
-package, the version already used by the Meilisearch harness. It launches with
+Both UI runners use the official `@modelcontextprotocol/inspector@2.18.0`
+package and launch with
 `--protocol-era modern` because MCPAdvisor's source server supports MCP
 `2026-07-28`, not the Inspector's default legacy initialize handshake.
-No global `mcp-inspector` installation is required. Node >=22.19.0 is required by
-this Inspector release. First use downloads the pinned package through npm.
+No global `mcp-inspector` installation is required. This release requires
+Node.js 22.23.4+, 24.22.1+, or 26.12.1+ on the respective supported release
+lines. The application has a separate Node.js floor. First use downloads the
+pinned package through npm.
 
 Install the repository's frozen dependencies with pnpm 8.15.9. If dependencies
 were installed with `--ignore-scripts`, rebuild the existing `sharp` dependency
@@ -30,9 +32,10 @@ that returned content is rendered in the UI.
 
 These checks do not prove online provider coverage, ranking quality, deployment,
 or installation of an MCP server. The installation tool generates guidance only.
-The old Meilisearch environment-switching UI suite and its runner are separate and
-are not migrated by this change; passing the selected Inspector suite must not be
-reported as passing all E2E tests. Continue running the independent protocol,
+The Meilisearch environment-switching UI suite remains separate. Its launcher
+uses the new Inspector authentication receipt, but this does not update its
+browser assertions. Passing the selected Inspector suite is not proof that all
+E2E tests pass. Continue running the independent protocol,
 evaluation, type, lint, build and unit-test gates.
 
 Inspector secrets use memory-only storage. `mcp-inspector.log` is mode 0600 but

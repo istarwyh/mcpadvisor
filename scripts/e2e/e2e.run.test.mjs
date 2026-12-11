@@ -37,7 +37,7 @@ if [[ "\${NO_URL:-}" != 1 ]]; then
 fi
 wait`,
     npx: `if [[ "$1" == --yes ]]; then
- [[ "$2" == --package=@modelcontextprotocol/inspector@2.10.1 && "$3" == mcp-inspector && "$4" == --protocol-era && "$5" == modern ]] || exit 98
+ [[ "$2" == --package=@modelcontextprotocol/inspector@2.18.0 && "$3" == mcp-inspector && "$4" == --protocol-era && "$5" == modern ]] || exit 98
  exec mcp-inspector
 fi
 echo "$*" > "$FIXTURE_ROOT/playwright.args"

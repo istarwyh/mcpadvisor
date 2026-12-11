@@ -76,7 +76,7 @@ BUILD_PID=""
 umask 077
 : > mcp-inspector.log
 chmod 600 mcp-inspector.log
-MCP_INSPECTOR_SECRET_STORE=memory BROWSER=none ENABLE_FILE_LOGGING=true npx --yes --package=@modelcontextprotocol/inspector@2.10.1 mcp-inspector --protocol-era modern node "$PROJECT_ROOT/build/index.js" > mcp-inspector.log 2>&1 &
+MCP_INSPECTOR_SECRET_STORE=memory BROWSER=none ENABLE_FILE_LOGGING=true npx --yes --package=@modelcontextprotocol/inspector@2.18.0 mcp-inspector --protocol-era modern node "$PROJECT_ROOT/build/index.js" > mcp-inspector.log 2>&1 &
 MCP_INSPECTOR_PID=$!
 
 INSPECTOR_URL=""
