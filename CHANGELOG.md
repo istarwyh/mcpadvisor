@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-11
+
+- Fix offline recommendations when MCPAdvisor starts from outside its install directory. Explicit data-path overrides still take precedence.
+
 ## [2.0.0]
 
 - Support the MCP 2026-07-28 protocol via stdio and stateless HTTP. Older clients must migrate; legacy SSE/REST endpoints are no longer supported.
