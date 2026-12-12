@@ -11,7 +11,7 @@ server's safety for you.
 
 1. **Use the current source:** follow the [Quick Start](docs/GETTING_STARTED.md)
    for MCP 2026-07-28 clients, stdio, or HTTP.
-2. **Install from npm:** use `@xiaohui-wang/mcpadvisor@2.0.0` with a client
+2. **Install from npm:** use `@xiaohui-wang/mcpadvisor@2.0.1` with a client
    configured for MCP 2026-07-28.
 3. **Develop or diagnose:** read [Contributing](CONTRIBUTING.md),
    [Architecture](docs/ARCHITECTURE.md), and [Technical Reference](docs/TECHNICAL_REFERENCE.md).
@@ -79,7 +79,7 @@ provide an independently secured gateway. Hosting acceptance is not implied.
 ### npm package
 
 ```sh
-npx -y @xiaohui-wang/mcpadvisor@2.0.0
+npx -y @xiaohui-wang/mcpadvisor@2.0.1
 ```
 
 Version 2 requires an MCP 2026-07-28 client. The command starts a stdio
