@@ -36,7 +36,7 @@ Use Node.js >=20 and a client explicitly configured for MCP 2026-07-28.
   "mcpServers": {
     "mcpadvisor": {
       "command": "npx",
-      "args": ["-y", "@xiaohui-wang/mcpadvisor@2.0.0"]
+      "args": ["-y", "@xiaohui-wang/mcpadvisor@2.0.1"]
     }
   }
 }

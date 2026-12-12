@@ -29,7 +29,7 @@ node build/index.js
   "mcpServers": {
     "mcpadvisor": {
       "command": "npx",
-      "args": ["-y", "@xiaohui-wang/mcpadvisor@2.0.0"]
+      "args": ["-y", "@xiaohui-wang/mcpadvisor@2.0.1"]
     }
   }
 }

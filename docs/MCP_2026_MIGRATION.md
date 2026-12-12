@@ -1,7 +1,7 @@
 # MCP 2026-07-28 migration
 
 MCP Advisor 2.0.0 requires MCP 2026-07-28. Upgrade the client before switching
-its server configuration, and pin `@xiaohui-wang/mcpadvisor@2.0.0` for a
+its server configuration, and pin `@xiaohui-wang/mcpadvisor@2.0.1` for a
 reproducible npm installation. Legacy SSE/REST and the old handshake are not
 supported. Self-hosted HTTP validation is tracked separately in
 [#36](https://github.com/istarwyh/mcpadvisor/issues/36).
@@ -283,7 +283,7 @@ authentication settings together.
 ## 中文迁移摘要
 
 - MCP Advisor 2.0.0 需要明确支持 MCP 2026-07-28 的客户端。通过 npm 安装时可固定
-  `@xiaohui-wang/mcpadvisor@2.0.0`；先升级客户端，再切换服务端配置。
+  `@xiaohui-wang/mcpadvisor@2.0.1`；先升级客户端，再切换服务端配置。
 - Node.js 最低为 20，`.nvmrc` 选择 22。本地默认仍为 stdio；远程选择
   `TRANSPORT_TYPE=http` 或 `--mode=http`，固定连接 `/mcp`。
 - 两种入口均仅支持 MCP 2026-07-28。官方 SDK v2 客户端默认仍走旧握手，必须显式设置

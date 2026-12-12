@@ -9,7 +9,7 @@ MCP Advisor 帮助 MCP 客户端按任务发现服务器并获取安装指导。
 
 1. **使用当前源码**：[快速开始](docs/GETTING_STARTED.zh-CN.md) 介绍 MCP 2026-07-28、
    stdio 和 HTTP。
-2. **通过 npm 安装**：使用 `@xiaohui-wang/mcpadvisor@2.0.0`，客户端需要支持 MCP 2026-07-28。
+2. **通过 npm 安装**：使用 `@xiaohui-wang/mcpadvisor@2.0.1`，客户端需要支持 MCP 2026-07-28。
 3. **开发与排障**：阅读[贡献指南](CONTRIBUTING.zh-CN.md)、
    [系统架构](docs/ARCHITECTURE.zh-CN.md)和[技术参考](docs/TECHNICAL_REFERENCE.zh-CN.md)。
    当前协议问题优先看[迁移指南（英文）](docs/MCP_2026_MIGRATION.md)。
@@ -71,7 +71,7 @@ HTTP 每次请求创建协议服务器，提供者缓存仍可由进程共享。
 ### npm 安装
 
 ```sh
-npx -y @xiaohui-wang/mcpadvisor@2.0.0
+npx -y @xiaohui-wang/mcpadvisor@2.0.1
 ```
 
 2.x 需要支持 MCP 2026-07-28 的客户端。此命令启动 stdio 服务并等待客户端连接。
