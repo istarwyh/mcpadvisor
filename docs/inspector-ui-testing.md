@@ -32,11 +32,24 @@ that returned content is rendered in the UI.
 
 These checks do not prove online provider coverage, ranking quality, deployment,
 or installation of an MCP server. The installation tool generates guidance only.
-The Meilisearch environment-switching UI suite remains separate. Its launcher
-uses the new Inspector authentication receipt, but this does not update its
-browser assertions. Passing the selected Inspector suite is not proof that all
-E2E tests pass. Continue running the independent protocol,
-evaluation, type, lint, build and unit-test gates.
+The automatic **Inspector Chromium and disposable Meilisearch** job is separate.
+It starts two Inspector sessions against the repository's real MCP search-provider
+fixture: the first must return the expected catalog marker from its own disposable
+Meilisearch index (also verified by a separate Meilisearch query); the second uses
+a loopback port with no listener and must not return the marker or create an index
+on the positive server. Each session receives explicit fixture environment settings
+before the MCP child starts. The CI job uses only a synthetic key and disables
+Playwright trace, video and screenshot artifacts. The older environment-switching
+suite is not the CI acceptance for Inspector 2.18.
+
+To repeat the isolated gate, use Linux with a disposable Meilisearch 1.15 instance
+at 127.0.0.1:7700 configured with the synthetic key
+`mcpadvisor-inspector-ci-fixture-only`. Keep 7701 and 6274 free, build MCPAdvisor,
+and install the pinned Inspector and the Chromium browser as above. Set
+`MCP_TEST_INSPECTOR_BIN` to the absolute path of the pinned launcher and run
+`node scripts/e2e/e2e.meilisearch-inspector.mjs`. Do not use a shared or production
+Meilisearch instance. Continue running the independent protocol, evaluation, type,
+lint, build and unit-test gates.
 
 Inspector secrets use memory-only storage. `mcp-inspector.log` is mode 0600 but
 contains a short-lived authentication token. Playwright traces and error reports
