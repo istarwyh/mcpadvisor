@@ -56,14 +56,17 @@ export class ModernInspector {
                     .join('\n');
                   if (!data) continue;
                   const parsed = JSON.parse(data);
-                  if (parsed.type === 'message') {
+                  // Inspector 2.18 multiplexes session events on a tab stream.
+                  // The older per-session stream emits the event directly.
+                  const message = parsed.event ?? parsed;
+                  if (message.type === 'message') {
                     await (
                       window as unknown as {
                         __recordInspectorMessage: (
                           value: unknown,
                         ) => Promise<void>;
                       }
-                    ).__recordInspectorMessage(parsed.data);
+                    ).__recordInspectorMessage(message.data);
                   }
                 }
               }
