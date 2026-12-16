@@ -376,8 +376,9 @@ These can need running services and network access. Follow the
 
 #### End-to-End Tests
 
-Inspector 2.10.1 requires Node.js **22.19.0 or newer**. The runner obtains the
-pinned version via `npx`; a global Inspector installation is not required.
+Inspector 2.18.0 requires Node.js **22.23.4+, 24.22.1+, or 26.12.1+** on the
+respective supported release lines. The runner obtains the pinned version via
+`npx`; a global Inspector installation is not required.
 Install Playwright Chromium and its system dependencies first; see the
 [Inspector guide](./docs/inspector-ui-testing.md), including the native `sharp`
 prerequisite when dependency install scripts were disabled.

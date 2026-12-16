@@ -27,6 +27,19 @@ test('健康检查等待循环不会因为第一次计数返回非零而提前�
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /9999/);
 });
+test('只接受新版 Inspector 回执中的本机认证地址和预期端口', () => {
+  const result = run(`
+    logfile=$(mktemp)
+    trap 'rm -f "$logfile"' EXIT
+    printf '%s\n' 'Session token: abc123' 'http://example.test:6274?MCP_INSPECTOR_API_TOKEN=abc123' 'http://127.0.0.1:6277?MCP_INSPECTOR_API_TOKEN=abc123' > "$logfile"
+    if inspector_auth_url "$logfile" >/dev/null; then exit 98; fi
+    expected='http://127.0.0.1:6274?MCP_INSPECTOR_API_TOKEN=abc123'
+    printf '%s\n' "$expected" >> "$logfile"
+    [[ "$(inspector_auth_url "$logfile")" == "$expected" ]]
+  `);
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /abc123/);
+});
 test('清理后保留失败退出码，SIGTERM 不会被报告为通过', () => {
   assert.equal(run('exit 7').status, 7);
   const result = run('pnpm() { return 143; }\nrun_tests');

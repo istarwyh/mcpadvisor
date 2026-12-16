@@ -29,7 +29,6 @@ STOP="🛑"
 # 配置变量
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MCP_INSPECTOR_PORT=6274
-MCP_PROXY_PORT=6277
 MEILISEARCH_PORT=7700
 BUILD_DIR="$PROJECT_ROOT/build"
 RESULTS_DIR="$PROJECT_ROOT/test-results"
@@ -90,7 +89,7 @@ ${YELLOW}示例:${NC}
     $0 ui --no-build     # UI模式，跳过构建
 
 ${YELLOW}环境变量:${NC}
-    MCP_AUTH_TOKEN              MCP 认证令牌 (自动生成)
+    MCP_AUTH_TOKEN              由本次 Inspector 启动回执提供
     TEST_MEILISEARCH_HOST       Meilisearch 主机 (默认: http://localhost:7700)
     TEST_MEILISEARCH_KEY        Meilisearch API 密钥 (默认: developmentKey123)
     PLAYWRIGHT_TIMEOUT          Playwright 超时时间 (默认: 30000ms)
@@ -315,12 +314,6 @@ check_dependencies() {
 setup_environment() {
     log_step "设置环境变量..."
     
-    # 生成认证令牌
-    if [[ -z "${MCP_AUTH_TOKEN:-}" ]]; then
-        export MCP_AUTH_TOKEN=$(openssl rand -hex 32 2>/dev/null || python3 -c "import secrets; print(secrets.token_hex(32))" 2>/dev/null || node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
-        verbose_log "生成临时 MCP 认证令牌（不输出令牌）"
-    fi
-    
     # 设置 Meilisearch 环境变量
     export TEST_MEILISEARCH_HOST="${TEST_MEILISEARCH_HOST:-http://localhost:7700}"
     export TEST_MEILISEARCH_KEY="${TEST_MEILISEARCH_KEY:-developmentKey123}"
@@ -331,7 +324,6 @@ setup_environment() {
     
     # 设置测试环境
     export NODE_ENV="test"
-    export MCP_INSPECTOR_URL="http://localhost:$MCP_INSPECTOR_PORT"
     export PLAYWRIGHT_TIMEOUT="${PLAYWRIGHT_TIMEOUT:-30000}"
     
     verbose_log "环境变量设置完成"
@@ -405,91 +397,61 @@ start_meilisearch() {
     exit 1
 }
 
+# 从本次 Inspector 输出读取仅本机的认证地址，不读取旧代理的令牌格式。
+inspector_auth_url() {
+    grep -Eom 1 "http://127[.]0[.]0[.]1:${MCP_INSPECTOR_PORT}/?[?]MCP_INSPECTOR_API_TOKEN=[a-f0-9]+" "$1"
+}
+
 # 启动 MCP Inspector
 start_inspector() {
     log_step "启动 MCP Inspector..."
-    
-    # 检查端口可用性
-    check_port $MCP_INSPECTOR_PORT "MCP Inspector" || exit 1
-    check_port $MCP_PROXY_PORT "MCP Proxy" || exit 1
-    
-    cd "$PROJECT_ROOT"
-    
-    # 创建临时文件来捕获输出
-    local inspector_log=$(mktemp)
-    
-    # 启动 Inspector，确保使用正确的环境变量
-    verbose_log "启动 MCP Inspector 进程..."
-    
-    # Start once; --help is not a bounded readiness check for Inspector.
-    MCP_PROXY_AUTH_TOKEN="$MCP_AUTH_TOKEN" ENABLE_FILE_LOGGING=true \
-      npx --yes @modelcontextprotocol/inspector@2.10.1 node "$BUILD_DIR/index.js" > "$inspector_log" 2>&1 &
-    INSPECTOR_PID=$!
-    
-    # 等待启动
-    if ! wait_for_port $MCP_INSPECTOR_PORT "MCP Inspector" 180; then
-        log_error "MCP Inspector 启动失败"
-        log_error "Inspector 启动日志保留在本地临时目录，避免输出认证令牌"
-        exit 1
-    fi
-    
-    # 等待代理端口
-    if ! wait_for_port $MCP_PROXY_PORT "MCP Proxy" 10; then
-        log_warning "MCP Proxy 端口未检测到，但继续进行"
-    fi
-    
-    # 等待一下让日志产生
-    sleep 3
-    
-    # 从日志中提取实际的session token
-    if [[ -f "$inspector_log" ]]; then
-        local extracted_token=$(grep -o "Session token: [a-f0-9]*" "$inspector_log" | sed 's/Session token: //' || true)
-        if [[ -n "$extracted_token" ]]; then
-            export MCP_AUTH_TOKEN="$extracted_token"
-            verbose_log "已读取 Inspector 认证令牌（不输出令牌）"
-        else
-            verbose_log "无法提取令牌，使用生成的令牌"
-        fi
-    fi
-    
-    # 清理临时文件
-    rm -f "$inspector_log"
-    
-    # 健康检查
-    if ! kill -0 "$INSPECTOR_PID" 2>/dev/null; then
-        log_error "MCP Inspector 进程意外退出"
-        exit 1
-    fi
-    
-    log_success "MCP Inspector 启动成功"
-    log_info "URL: http://localhost:$MCP_INSPECTOR_PORT"
-}
+    check_port "$MCP_INSPECTOR_PORT" "MCP Inspector" || exit 1
 
-# 验证 MCP 连接
-verify_mcp_connection() {
-    log_step "验证 MCP 连接..."
-    
-    # 等待几秒让服务稳定
-    sleep 5
-    
-    # 检查 Inspector 页面是否可访问
-    local inspector_url="http://localhost:$MCP_INSPECTOR_PORT"
-    if ! curl -f -s "$inspector_url" >/dev/null 2>&1; then
-        log_error "无法访问 MCP Inspector 页面"
+    cd "$PROJECT_ROOT"
+    local inspector_log inspector_url="" count
+    inspector_log=$(mktemp)
+
+    MCP_INSPECTOR_SECRET_STORE=memory BROWSER=none HOST=127.0.0.1 ENABLE_FILE_LOGGING=true \
+      npx --yes --package=@modelcontextprotocol/inspector@2.18.0 mcp-inspector \
+        --protocol-era modern node "$BUILD_DIR/index.js" > "$inspector_log" 2>&1 &
+    INSPECTOR_PID=$!
+
+    for ((count=0; count<=180; count++)); do
+        if ! kill -0 "$INSPECTOR_PID" 2>/dev/null; then
+            log_error "MCP Inspector 在就绪前退出；请在本机检查临时日志：$inspector_log"
+            return 1
+        fi
+        inspector_url=$(inspector_auth_url "$inspector_log" || true)
+        [[ -z "$inspector_url" ]] || break
+        [[ "$count" -lt 180 ]] || break
+        sleep 1
+    done
+    if [[ -z "$inspector_url" ]]; then
+        log_error "MCP Inspector 未提供认证地址；请在本机检查临时日志：$inspector_log"
         return 1
     fi
-    
-    verbose_log "MCP Inspector 页面可访问"
-    
-    # 检查认证URL是否可访问
-    local auth_url="$inspector_url/?MCP_PROXY_AUTH_TOKEN=$MCP_AUTH_TOKEN"
-    if ! curl -f -s "$auth_url" >/dev/null 2>&1; then
-        log_warning "认证URL可能有问题，但继续测试"
-    else
-        verbose_log "认证URL可访问"
-    fi
-    
-    log_success "MCP 连接验证完成"
+
+    export MCP_INSPECTOR_URL="${inspector_url%%\?*}"
+    MCP_INSPECTOR_URL="${MCP_INSPECTOR_URL%/}"
+    export MCP_AUTH_TOKEN="${inspector_url##*MCP_INSPECTOR_API_TOKEN=}"
+    rm -f "$inspector_log"
+
+    log_success "MCP Inspector 已提供认证地址"
+    log_info "URL: $MCP_INSPECTOR_URL"
+}
+
+# 这里只检查 Inspector 自身就绪；后续浏览器测试才验证 MCP 连接及工具结果。
+verify_mcp_connection() {
+    local count
+    for ((count=0; count<10; count++)); do
+        kill -0 "$INSPECTOR_PID" 2>/dev/null || return 1
+        if curl --noproxy 127.0.0.1 --fail --silent --max-time 1 "${MCP_INSPECTOR_URL%/}/health" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 1
+    done
+    log_error "MCP Inspector 健康检查超时"
+    return 1
 }
 
 # 运行测试
@@ -599,7 +561,7 @@ main() {
     
     if [[ "$NO_CLEANUP" == "true" ]]; then
         log_info "服务继续运行 (--no-cleanup)"
-        log_info "MCP Inspector: http://localhost:$MCP_INSPECTOR_PORT"
+        log_info "MCP Inspector: $MCP_INSPECTOR_URL"
         log_info "Meilisearch: http://localhost:$MEILISEARCH_PORT"
         log_info "按 Ctrl+C 停止服务"
         

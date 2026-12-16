@@ -233,7 +233,7 @@ pnpm run test:meilisearch:local
 
 #### 端到端测试
 
-Inspector 2.10.1 需要 Node.js **22.19.0 或更新版本**。脚本用 `npx` 获取固定版本，不要求全局安装 Inspector。预先安装 Playwright Chromium 及系统依赖；禁用安装脚本时还需处理 `sharp` 原生依赖，详见 [Inspector 指南](./docs/inspector-ui-testing.md)。
+Inspector 2.18.0 需要受支持分支的 Node.js **22.23.4+、24.22.1+ 或 26.12.1+**。脚本用 `npx` 获取固定版本，不要求全局安装 Inspector。预先安装 Playwright Chromium 及系统依赖；禁用安装脚本时还需处理 `sharp` 原生依赖，详见 [Inspector 指南](./docs/inspector-ui-testing.md)。
 
 ```bash
 # 确定性离线协议测试

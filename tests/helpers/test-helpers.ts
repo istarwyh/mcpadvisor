@@ -105,14 +105,9 @@ export class MCPConnectionManager {
   ) {}
 
   async connectToMCP(retries = 3) {
-    const maskedToken = TEST_CONFIG.authToken
-      ? `${TEST_CONFIG.authToken.substring(0, 4)}****`
-      : 'undefined';
-    console.log(
-      `🌐 访问: ${TEST_CONFIG.baseUrl}/?MCP_PROXY_AUTH_TOKEN=${maskedToken}`,
-    );
+    console.log(`🌐 访问 Inspector: ${TEST_CONFIG.baseUrl}`);
 
-    const fullUrl = `${TEST_CONFIG.baseUrl}/?MCP_PROXY_AUTH_TOKEN=${TEST_CONFIG.authToken}`;
+    const fullUrl = `${TEST_CONFIG.baseUrl}/?MCP_INSPECTOR_API_TOKEN=${TEST_CONFIG.authToken}`;
 
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {

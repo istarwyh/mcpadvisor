@@ -2,11 +2,6 @@ name: Meilisearch Integration Tests
 
 on:
   workflow_dispatch:
-    inputs:
-      inspector_ui:
-        description: 'Run the legacy Inspector browser suite (requires separate configuration)'
-        type: boolean
-        default: false
   push:
     paths:
       - 'src/services/providers/meilisearch/**'
@@ -18,6 +13,12 @@ on:
       - 'src/services/core/search/meilisearchQuery.ts'
       - 'tests/e2e/meilisearch-*'
       - 'tests/e2e/fixtures/**'
+      - 'tests/inspector-ci/**'
+      - 'tests/helpers/modern-inspector.ts'
+      - 'src/services/core/server/ServerService.ts'
+      - 'src/services/searchService.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
       - 'scripts/e2e/e2e.meilisearch*'
       - '.github/workflows/meilisearch-tests.yml'
   pull_request:
@@ -31,6 +32,12 @@ on:
       - 'src/services/core/search/meilisearchQuery.ts'
       - 'tests/e2e/meilisearch-*'
       - 'tests/e2e/fixtures/**'
+      - 'tests/inspector-ci/**'
+      - 'tests/helpers/modern-inspector.ts'
+      - 'src/services/core/server/ServerService.ts'
+      - 'src/services/searchService.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
       - 'scripts/e2e/e2e.meilisearch*'
       - '.github/workflows/meilisearch-tests.yml'
 
@@ -169,71 +176,45 @@ jobs:
           MEILI_FULLTEXT_TEST_KEY: ${{ secrets.MEILI_MASTER_KEY || 'test-key-for-ci-only' }}
 
   inspector-ui-tests:
-    if: github.event_name == 'workflow_dispatch' && inputs.inspector_ui
-    runs-on: ubuntu-latest
+    name: Inspector Chromium and disposable Meilisearch
+    # Playwright 1.53.2 does not ship a headless shell for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     services:
       meilisearch:
-        image: getmeili/meilisearch:v1.15
+        image: getmeili/meilisearch:v1.15.0
         env:
-          # Use GitHub Secret for better security
-          MEILI_MASTER_KEY: ${{ secrets.MEILI_MASTER_KEY || 'test-key-for-ci-only' }}
+          # Deliberately synthetic; never pass a repository or provider key.
+          MEILI_MASTER_KEY: mcpadvisor-inspector-ci-fixture-only
           MEILI_ENV: development
+          MEILI_NO_ANALYTICS: "true"
         ports:
-          - 7700:7700
+          - 127.0.0.1:7700:7700
         options: >-
           --health-cmd "curl -f http://localhost:7700/health"
-          --health-interval 30s
-          --health-timeout 10s
-          --health-retries 5
-
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
         with:
-          node-version: '22'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - uses: pnpm/action-setup@v3
         with:
           version: 8.15.9
           run_install: false
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps
-
-      - name: Build project
-        run: pnpm run build
-
-      - name: Wait for Meilisearch
-        run: |
-          timeout 180 bash -c 'until curl -f http://localhost:7700/health; do sleep 2; done'
-
-      - name: Run Meilisearch E2E tests
-        run: pnpm test:meilisearch:e2e
-        timeout-minutes: 15
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium --only-shell
+      - run: pnpm run build
+      - name: Install pinned Inspector in a disposable prefix
+        run: npm install --prefix "$RUNNER_TEMP/mcpadvisor-inspector" --ignore-scripts --no-audit --no-fund @modelcontextprotocol/inspector@2.18.0
+      - name: Run browser and independent positive/negative Meilisearch checks
         env:
-          MCP_INSPECTOR_URL: ${{ secrets.MCP_INSPECTOR_URL }}
-          MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN }}
-          MEILI_FULLTEXT_TEST_HOST: http://localhost:7700
-          MEILI_FULLTEXT_TEST_KEY: ${{ secrets.MEILI_MASTER_KEY || 'test-key-for-ci-only' }}
-          TEST_MEILISEARCH_HOST: http://localhost:7700
-          TEST_MEILISEARCH_KEY: ${{ secrets.MEILI_MASTER_KEY || 'test-key-for-ci-only' }}
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 30
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: test-results
-          path: test-results/
-          retention-days: 30
+          MCP_TEST_INSPECTOR_BIN: ${{ runner.temp }}/mcpadvisor-inspector/node_modules/.bin/mcp-inspector
+        run: node scripts/e2e/e2e.meilisearch-inspector.mjs
+        timeout-minutes: 5
