@@ -2,10 +2,12 @@
 // The target and key are intentionally fixed to a disposable test service.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import console from 'node:console';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createConnection } from 'node:net';
-import { fileURLToPath } from 'node:url';
+import process from 'node:process';
+import { fileURLToPath, URL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -77,10 +79,10 @@ async function closedPort(port) {
 }
 
 function getMeili(path, options = {}) {
-  return fetch(meili + path, {
+  return globalThis.fetch(meili + path, {
     ...options,
     redirect: 'error',
-    signal: AbortSignal.timeout(5000),
+    signal: globalThis.AbortSignal.timeout(5000),
     headers: {
       Authorization: 'Bearer ' + key,
       'Content-Type': 'application/json',
@@ -153,9 +155,9 @@ try {
       }, 'No loopback Inspector authentication receipt');
       await waitFor(
         () =>
-          fetch(inspector + '/health', {
+          globalThis.fetch(inspector + '/health', {
             redirect: 'error',
-            signal: AbortSignal.timeout(1000),
+            signal: globalThis.AbortSignal.timeout(1000),
           }).then(r => r.ok, () => false),
         'Inspector health check did not pass',
       );
