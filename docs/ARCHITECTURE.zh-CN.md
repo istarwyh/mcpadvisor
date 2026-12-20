@@ -2,8 +2,66 @@
 
 [English](./ARCHITECTURE.md) | [简体中文](./ARCHITECTURE.zh-CN.md)
 
-本指南按 2026-10-25 的 main `94829fd` 核对源码，描述当前实现而非历史设想。
+本指南区分当前实现与拟验证的生产集成方案。原有源码核对基线是 2026-10-25 的
+main `94829fd`；Server 级渐进式发现的边界于 2026-12-20 按 main
+`8bf53bfade974de0c1af9196694d4343f555ef28` 为
+[RFC #60](https://github.com/istarwyh/mcpadvisor/issues/60) 静态核对。
+除明确标注为规划的图外，其余图描述当前源码，不代表实际运行或性能验收。
 默认、可选能力和历史 npm 包的区别见[README](../README_zh.md)。
+
+## Server 级渐进式发现（Progressive Discovery）
+
+Advisor 发现的是 **Server**，而非下游的单个 Tool。Host 可先判断常驻能力能否完成任务；
+不足时在建立目标连接前通过 Advisor 缩小候选范围，再由 Host 的 Tool Search 筛选
+所选 Server 内的工具。两层发现互补，均不授予调用权限。
+
+### 拟验证的生产集成（不是已实现的端到端链路）
+
+```mermaid
+flowchart LR
+    R["Registry / 获批目录（外部）"] -->|"Server 元数据"| A["Advisor（当前：检索、排序、文本候选）"]
+    H["Host / Agent（外部）"] -->|"任务及授权范围：拟议契约"| A
+    A -->|"候选：当前文本，规划按身份隔离的结构化摘要"| H
+    H -->|"可信 ID 解析、按需连接及 tools/list：试点"| T["目标 MCP Server（外部）"]
+    T -->|"工具定义"| H
+    H -->|"使用 Host 获批凭据 tools/call"| T
+    T -->|"校验权限并执行，返回结果"| H
+```
+
+Registry 提供目录元数据，Advisor 按任务检索、排序，Host 选择候选、连接并加载相关工具，
+目标 Server 校验权限并执行。图中的可信身份及范围传递、稳定 ID 解析和按需连接，
+是待验证的集成设计，**不是**当前 Advisor 已具备的运行功能。
+
+| 组件 | 当前能力 / 外部职责 | 试点缺口 |
+| --- | --- | --- |
+| Registry / 目录管理者 | 已配置的公有、本地及其他来源（含可选 Nacos）；目录管理及新鲜度由外部负责 | 获批的私有目录，提供稳定 ID、来源和更新时间 |
+| Advisor | `recommend-mcp-servers` 返回文本，`install-mcp-server` 返回指导 | 机器可读摘要和选中后详情；检索前按可信身份授权过滤、缓存按授权范围隔离 |
+| 网关 / Host | Advisor 访问鉴权由外部部署负责；Host 管理可信配置、下游凭据、连接及选择 | 验证真实网关，从可信配置解析获批 ID，按需加载下游 Schema，发现异常时保留常驻工具 |
+| 目标 MCP Server | 外部服务负责工具定义、认证、授权及执行 | 两种身份的只读权限与拒绝调用验收 |
+
+当前[工厂](../src/services/core/server/stateless/McpServerFactory.ts)只注册 Advisor 自身的推荐、
+安装指导工具及日志读取资源。其 `tools/list` 不是下游工具列表。
+[推荐处理器](../src/services/core/server/tools/RecommendMcpServerToolHandler.ts)返回
+[格式化 MCP 文本](../src/utils/formatter.ts)（名称、描述、来源 URL、分数或无匹配提示）。
+[安装指导处理器](../src/services/core/server/tools/InstallMcpServerToolHandler.ts)基于给定名称和来源 URL
+生成文字，不执行安装、不改配置、不验证目标。排序分数或只读关键词不代表信任或权限。
+
+### 生产安全与降级边界
+
+- **身份与范围：** 当前共享 SearchService 接收任务字段，不接收已验证的调用者身份或获批目录范围。
+  CLI 并行使用多个来源，包括离线兜底；加 Nacos 或采用本地 stdio / Meilisearch 并不代表仅私有检索。
+  程序化 API 支持来源注入，但不是身份隔离契约。试点须把检索和缓存限制在调用者获批范围内，
+  检查启动、查询、超时及降级时均无未授权访问，不回退公网或未获批的内置数据。
+- **外发与日志：** SearchService 和工具处理器记录任务内容，安装指导可能获取 GitHub README。
+  日志资源及 `POST /api/sources` 也须限制访问。试点要验证无未授权外发、日志脱敏，
+  并为所有路由和资源配置外部鉴权与网络限制。无状态协议及 Host/Origin 守卫不等于鉴权。
+- **选择与执行：** 将目录文字和来源 URL 视作不可信数据。Host 从自己的获批映射解析候选 ID，
+  不直接执行推荐中的命令或地址；使用最小权限，下游鉴权、真实只读授权与执行由 Host 和目标服务负责。
+  撤权后也不得发现未获批 Server 的名称或详情。
+- **降级：** 现有来源失败会被转换为空列表，因此无匹配不能证明目录健康。
+  试点需区分无获批匹配和来源故障，覆盖超时、撤权及发现失败时常驻工具仍可使用。
+
+两种身份的场景、评测设计及扩展至 Tool 级检索或编排的门槛详见[路线图](./ROADMAP.md)。
 
 ## 架构概述
 
@@ -14,7 +72,7 @@ SearchService 编排提供者，提供者负责各自数据源，重排组件负
 ```mermaid
 graph TD
     Client["MCP 客户端"] --> Transport["现代 stdio / HTTP /mcp"]
-    Transport --> Factory["请求级协议服务器 / 共享工具处理器"]
+    Transport --> Factory["协议工厂 / 共享工具处理器，HTTP 每请求创建"]
     Factory --> Search["SearchService"]
     Search --> Defaults["Meilisearch / Compass / GetMCP"]
     Search --> Optional["Nacos / Cline，按配置启用"]
@@ -100,7 +158,10 @@ graph TD
 - 传输取消不保证所有业务提供者中止底层任务。
 
 详见[迁移指南](./MCP_2026_MIGRATION.md)与[配置参考](./GETTING_STARTED.zh-CN.md)。
-未合并的托管 PR #40 不属于这里已验收的运行方式。
+托管相关文档 [PR #40](https://github.com/istarwyh/mcpadvisor/pull/40) 已于
+2026-10-31 UTC 合并，但 [#36 验收记录](https://github.com/istarwyh/mcpadvisor/issues/36#issuecomment-6563194508)
+仍要求验证真实网关的鉴权、代理及元数据行为、工具调用与回滚。
+文档交付和本机协议验证不等于托管部署验收。
 
 ## 技术实现与验证边界
 
