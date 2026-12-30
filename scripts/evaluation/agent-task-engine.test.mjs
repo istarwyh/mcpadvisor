@@ -118,7 +118,7 @@ test('checked-in engine evidence covers exact frozen queries/corpus and only the
   const m = await json('engine-run/manifest.json');
   const catalog = JSON.parse(
     await readFile(
-      new URL('../../data/mcp_server_list.json', import.meta.url),
+      new URL('catalog.snapshot.json', directory),
       'utf8',
     ),
   );
@@ -284,7 +284,7 @@ test('report binds checkout provenance, dirty marker and captured source hashes'
   ]);
   const c = JSON.parse(
     await readFile(
-      new URL('../../data/mcp_server_list.json', import.meta.url),
+      new URL('catalog.snapshot.json', directory),
       'utf8',
     ),
   );
