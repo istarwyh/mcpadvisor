@@ -94,6 +94,15 @@ satisfy the original ranking-promotion gate or close #13.
 
 ## Reproduction and evidence binding
 
+The historical runs used the original 212-row catalog. Reproduce those runs
+with `catalog.snapshot.json` (SHA-256
+`c323f16b1a24075f21655fb15780db9f4af3e105bc9a40b698f2c9b2e4205e50`),
+a byte-for-byte copy of the catalog referenced by the frozen manifests. The
+snapshot includes the original incorrect Qwen installation metadata and is
+**evaluation evidence only, not installation guidance**. The live catalog
+can receive corrections independently; a run on that catalog is a new
+comparison with a new manifest. Do not change the historical manifest hashes.
+
 Prerequisites: Node 22.13+ and official Meilisearch 1.15.2. Start a new disposable
 engine on numeric loopback with analytics disabled; never use production. The
 capture refuses an existing output directory, applies the protocol's searchable
@@ -109,14 +118,14 @@ meilisearch --http-addr 127.0.0.1:17713 \
 # After health is available, in the same allowed process/network environment:
 node scripts/evaluation/capture-agent-task-engine.mjs \
   evaluation/agent-tasks-20261014/fresh-validation.json \
-  data/mcp_server_list.json \
+  evaluation/agent-tasks-20261014/catalog.snapshot.json \
   evaluation/agent-tasks-20261014/fresh-query-fix-protocol.json \
   /tmp/mcp-agent-eval-new-run
 node scripts/evaluation/report-known-positive-engine.mjs \
   evaluation/agent-tasks-20261014/fresh-validation.json \
   /tmp/mcp-agent-eval-new-run/baseline.json \
   /tmp/mcp-agent-eval-new-run/candidate.json \
-  data/mcp_server_list.json /tmp/mcp-agent-eval-new-run/manifest.json \
+  evaluation/agent-tasks-20261014/catalog.snapshot.json /tmp/mcp-agent-eval-new-run/manifest.json \
   evaluation/agent-tasks-20261014/fresh-query-fix-protocol.json \
   /tmp/mcp-agent-eval-new-report.json
 node --test scripts/evaluation/*.test.mjs

@@ -10867,16 +10867,6 @@
       "Qwen Max",
       "Server"
     ],
-    "installations": {
-      "npm": {
-        "type": "npm",
-        "command": "npx",
-        "args": [
-          "-y",
-          "@gongrzhe/quickchart-mcp-server"
-        ]
-      }
-    },
     "arguments": {
       "DASHSCOPE_API_KEY": {
         "description": "API key required for authentication with the Dashscope service.",
