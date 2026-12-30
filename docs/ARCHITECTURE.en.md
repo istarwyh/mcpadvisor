@@ -3,21 +3,99 @@
 [English](./ARCHITECTURE.md) | [Simplified Chinese](./ARCHITECTURE.zh-CN.md)
 
 This guide describes MCP Advisor's architecture, core components, and data flow.
-It follows the Chinese guide's topics while correcting descriptions that no
-longer match the source. In particular, the active Meilisearch provider performs
+The current implementation and the proposed production integration are kept
+separate. The Server-level Progressive Discovery boundary was reviewed against
+main `8bf53bfade974de0c1af9196694d4343f555ef28` on 2026-12-20 for
+[RFC #60](https://github.com/istarwyh/mcpadvisor/issues/60). In particular, the active Meilisearch provider performs
 text search, query-dependent weight selection is not implemented, and the
-reranker does not guarantee a minimum result count. Diagrams below describe the
-current implementation rather than the original proposed design. Verification
-here is by source inspection, not runtime or performance testing.
+reranker does not guarantee a minimum result count. Except for the explicitly
+proposed production diagram below, diagrams describe current source.
+Verification here is by source inspection, not runtime or performance testing.
 
 ## Contents
 
+- [Server-level Progressive Discovery](#server-level-progressive-discovery)
 - [Architecture Overview](#architecture-overview)
 - [Core Components](#core-components)
 - [Data Flow](#data-flow)
 - [Search Strategy](#search-strategy)
 - [Technical Implementation](#technical-implementation)
 - [Summary](#summary)
+
+## Server-level Progressive Discovery
+
+Advisor discovers **servers**, not individual downstream tools. A host may first
+decide whether its resident capabilities are sufficient. If they are not, an
+Advisor query can narrow the catalog before the host establishes target
+connections. Host-side Tool Search can then narrow the tools from the selected
+servers. These are complementary stages; neither stage authorizes execution.
+
+### Proposed production integration (not end-to-end implementation)
+
+```mermaid
+flowchart LR
+    R["Registry / approved catalog (external)"] -->|"Server metadata"| A["Advisor (current: retrieval, ranking, text candidates)"]
+    H["Host / Agent (external)"] -->|"Task and authorized scope: planned contract"| A
+    A -->|"Shortlist: text today, structured identity-scoped summary planned"| H
+    H -->|"Resolve trusted ID, connect and tools/list on demand: pilot"| T["Target MCP Server (external)"]
+    T -->|"Tool definitions"| H
+    H -->|"Authorized tools/call with host credentials"| T
+    T -->|"Enforce permission and execute; return result"| H
+```
+
+Reading from left to right, the registry provides catalog metadata; Advisor
+retrieves and ranks candidates for the task; the host chooses, connects and
+loads relevant tools; the target checks permissions and executes. The
+authenticated scope, stable candidate-ID resolution and on-demand connection
+flow shown here are an integration design to validate, **not** features
+implemented by Advisor's current server.
+
+| Component | Current / external responsibility | Pilot gap |
+| --- | --- | --- |
+| Registry or catalog owner | Configured public/local/provider catalogs, including optional Nacos; catalog ownership and freshness are external | Approved private catalog with stable IDs, provenance and update metadata |
+| Advisor | `recommend-mcp-servers` returns text; `install-mcp-server` returns guidance | Machine-readable summaries and details on selection; pre-retrieval identity/authorization scope and scoped caches |
+| Gateway / host | An external deployment must authenticate Advisor access; the host owns trusted configuration, downstream credentials, connections and selection | Verify real gateway behavior, resolve approved IDs, load downstream schemas on demand, retain resident tools on failure |
+| Target MCP server | External service owns its tool definitions, authentication, authorization and execution | Demonstrate read-only enforcement and denial with two test identities |
+
+Today the [factory](../src/services/core/server/stateless/McpServerFactory.ts)
+registers only Advisor's own recommendation and installation-guidance tools,
+plus log-reading resources. Its own `tools/list` is not a list of downstream
+tools. [Recommendation](../src/services/core/server/tools/RecommendMcpServerToolHandler.ts)
+returns [formatted MCP text](../src/utils/formatter.ts) (title, description,
+source URL, score or no-match text). [Installation guidance](../src/services/core/server/tools/InstallMcpServerToolHandler.ts)
+uses the supplied server name and source URL to generate text; it does not
+install, change client configuration or validate a target. A ranking score or
+read-only keyword is not an entitlement, trust verdict or permission check.
+
+### Production safety and failure boundaries
+
+- **Identity and search scope:** The current shared SearchService receives task
+  fields, not a verified caller identity or approved catalog scope. The standard
+  CLI adds multiple providers, including offline fallback; adding Nacos or using
+  local stdio / Meilisearch does not make it private-only. Source injection exists
+  in the programmatic API, but it is not an identity isolation contract. The
+  pilot must restrict retrieval and caches to the caller's approved scope,
+  including startup, queries, timeouts and failures; no fallback to unapproved
+  embedded or public data.
+- **Outbound data and logs:** SearchService and tool handlers log task content;
+  installation guidance can retrieve a GitHub README. Log resources and
+  `POST /api/sources` also need restricted access. The pilot must verify no
+  unauthorized egress, redact sensitive logs and protect all routes/resources
+  behind authenticated, network-restricted access. Stateless protocol operation
+  and Host/Origin guards alone are not authentication.
+- **Selection and execution:** Treat catalog text and source URLs as untrusted
+  data. The host should resolve candidate IDs in its own approved mapping, not
+  execute commands or endpoints returned in advice. Use least privilege;
+  downstream authentication, actual read-only authorization and execution remain
+  with the host and target. Discovery must not reveal unauthorized server names
+  or details, even after access is revoked.
+- **Degradation:** Currently a failed provider contributes an empty list, so a
+  no-match response is not proof of a healthy catalog. The pilot should report
+  no authorized match separately from source failure, test timeout/revocation
+  and keep configured resident tools usable on discovery failure.
+
+See [Roadmap](./ROADMAP.md) for the two-identity scenario, evaluation design and
+gates before expanding to tool-level retrieval or orchestration.
 
 ## Architecture Overview
 
@@ -34,7 +112,7 @@ with `RERANK_PROVIDER=flashrank` and needs a separately started service.
 ```mermaid
 graph TD
     Client["MCP client"] --> Transport["MCP 2026-07-28: stdio or HTTP /mcp"]
-    Transport --> Server["Per-request server factory and shared handlers"]
+    Transport --> Server["Server factory and shared handlers; HTTP per request"]
     Server --> Recommend["Recommendation tool"]
     Server --> Install["Installation guidance tool"]
     Server --> Logs["Log-reading resources"]
@@ -230,6 +308,11 @@ defaults to `127.0.0.1`; explicit host/origin allow-lists do not replace network
 restrictions and authentication. Transport cancellation closes the exchange, but
 existing business providers do not necessarily abort their underlying work.
 See the [migration guide](./MCP_2026_MIGRATION.md) for client setup and rollback.
+[PR #40](https://github.com/istarwyh/mcpadvisor/pull/40) was merged on
+2026-10-31 UTC, but the [#36 acceptance update](https://github.com/istarwyh/mcpadvisor/issues/36#issuecomment-6563194508)
+still requires real hosted gateway verification (authentication, proxy/metadata,
+tool calls and rollback). Documentation and loopback protocol checks do not
+establish hosted deployment readiness.
 
 ## Data Flow
 
@@ -354,4 +437,4 @@ may differ from the current API or defaults.
 - [Technical Reference](./TECHNICAL_REFERENCE.md): Details and current-source caveats
 - [Quick Start Guide](./GETTING_STARTED.md): Installation, configuration, and use
 - [Contributing Guide](../CONTRIBUTING.md): Development and contribution workflow
-- [Troubleshooting](./TROUBLESHOOTING.md): Diagnosis and known documentation drift
+- [Troubleshooting](./TROUBLESHOOTING.md): Diagnosis and hosted-migration boundaries

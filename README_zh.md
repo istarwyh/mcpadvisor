@@ -2,8 +2,65 @@
 
 [English](README.md) | [简体中文](README_zh.md)
 
-MCP Advisor 帮助 MCP 客户端按任务发现服务器并获取安装指导。它聚合搜索来源、
-返回推荐和配置文字，**不会自动安装服务器、改写客户端配置，也不替你完成推荐项目的安全审查**。
+**MCP Advisor 是一个帮 Agent 发现其他 MCP Server 的 MCP Server。**
+它将渐进式发现（Progressive Discovery）用在选择 Server 这一步：用自然语言描述任务，
+从多个来源获得候选，选定后再按需获取安装与配置指导。
+
+[本地示例](#本地试一个任务) · [生产试点](#生产试点一起验证这个方向)
+
+## 为什么先发现 Server？
+
+Tool Search 帮助 Agent 选工具，而不必把所有 Tool Schema 都放入模型上下文。
+但还有一个更早的决策：**这次任务值得连接哪些 Server？** 如果 Host 必须先连接所有
+Server、授权并获取 `tools/list`，延迟加载 Schema 只能省掉其中一部分成本。
+Server 级发现旨在连接前缩小候选范围，与 Host 的 Tool Search 互补。
+参见 MCP 的 [Dynamic Server Management](https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices#dynamic-server-management)。
+
+线上 Agent 的任务、调用者权限、可用目录和 Server 版本可能随请求变化。
+共享 Advisor 有望让不同 Host 复用任务检索、候选排序和评测能力，而无需分别建设发现系统。
+减少无效连接、上下文占用及首次正确调用耗时，是待验证的价值，而非已经测得的收益。
+工具少且固定的工作流可以直接配置常驻工具，无需增加一次发现调用。
+
+## 本地试一个任务
+
+查找能够只读查看 PostgreSQL 表结构的 MCP Server。
+按[当前源码或固定 npm 版本的说明](#选择运行方式)启动 Advisor。
+使用支持 MCP 2026-07-28 的客户端发现 Advisor 的工具，并调用
+`recommend-mcp-servers`，参数如下（工具参数，并非完整 JSON-RPC 请求）：
+
+```json
+{
+  "taskDescription": "查找能只读查看 PostgreSQL 表结构的 MCP 服务器",
+  "keywords": ["PostgreSQL"],
+  "capabilities": ["schema inspection", "read-only"]
+}
+```
+
+[SDK 示例](docs/MCP_2026_MIGRATION.md#connect-with-the-official-sdk)演示本机 HTTP 调用（也可按示例切换 stdio）：
+将 `advisor.callTool` 的工具参数替换为上述 JSON，执行 `TEST_SEARCH=true node verify-mcp.mjs`。
+当前工具返回 MCP 文本内容，包含候选名称、描述、来源 URL 和排序分数，也可能提示无匹配。
+实际结果取决于启用的目录与可用性；这是可复现的请求示例，不是实测响应，
+也不证明候选真正具备只读权限。即使本地 stdio 也可能访问在线来源及下载嵌入模型，请使用非敏感任务。
+
+| | 个人开发者 · 现在可用 | 生产 Agent · 拟验证 |
+| --- | --- | --- |
+| 何时发现 | 配置开发环境时 | 任务到来，常驻工具无法满足时 |
+| 发现什么 | 从已配置目录获取候选项目 | 从调用者获批的目录中筛选符合只读要求的候选 |
+| 下一步 | 选定候选，向 `install-mcp-server` 提供 `mcpName` 和 `sourceUrl`，自行核验并接入 | Host 从可信配置解析稳定候选 ID，按需连接、检查工具定义并使用获批凭据调用 |
+| 找不到时 | 补充任务约束或核查来源状态 | 明确无获批匹配或来源故障，不擅自回退公网服务 |
+
+**发现结果不授予调用权限。** 当前 Advisor 返回推荐文本和接入指导，
+不会自动安装、改写客户端配置、认证目标服务的安全性或可达性、按需加载下游 Tool Schema，
+也不会代理或执行目标工具。按调用者授权过滤目录和仅私有来源检索是试点要求，而不是当前保证。
+
+## 生产试点：一起验证这个方向
+
+我们希望和 2–3 个已有内部 MCP 目录、正在运营 Agent 的团队共同验证。
+从一个团队、一份批准目录和一个参考 Host 的只读测试开始；不要把敏感内部任务交给默认 CLI。
+[试点路线图](docs/ROADMAP.md)列出隔离要求及效果验收标准。
+欢迎在 [RFC #60](https://github.com/istarwyh/mcpadvisor/issues/60) 反馈：
+Host 类型、目录规模区间、现有选法，以及一个脱敏的误选或漏选案例。
+请勿贴内网地址、凭证或业务数据。拟议试点默认不上报真实查询。
 
 ## 从这里开始
 
@@ -29,12 +86,13 @@ MCP Advisor 由 `mcpadvisor` 团队开发，该团队获得了 **2025 年首届 
 | `recommend-mcp-servers` | 按任务推荐，可传关键词和能力要求 |
 | `install-mcp-server` | 仅返回安装指导及配置文字，不执行安装 |
 | Meilisearch、Compass、GetMCP | CLI 默认构造；仍依赖外部服务可用性与配置 |
-| 离线提供者 | SearchService 默认启用；嵌入模型可能需要联网下载 |
+| 本地目录 / 离线提供者 | SearchService 默认启用；嵌入模型可能需要联网下载 |
 | Nacos 发现 | 可选；CLI 必须同时配置地址、用户名、密码 |
 | Cline Marketplace | 已实现，`CLINE_MARKETPLACE_ENABLED=true` 显式启用 |
 | FlashRank 重排 | 已实现、默认关闭；需独立启动 Python 服务及模型 |
 | 搜索质量评估 | 有工具和示意数据，不代表生产质量已获验证 |
-| 自动安装 / 质量保证 | 未实现 / 未建立 |
+| 自动安装 / 下游连接和执行 / 质量保证 | 未实现 / 未建立 |
+| 仅私有来源、按身份隔离的目录 / 机器可读候选摘要 | 生产试点规划；当前 CLI 未实现 |
 
 当前 Meilisearch 提供者使用文本搜索；离线检索结合文本和向量。没有通用向量检索、
 按查询动态调权或固定返回五条结果的保证。离线数据也不意味着 CLI 不会访问在线来源。
@@ -76,6 +134,8 @@ npx -y @xiaohui-wang/mcpadvisor@2.0.1
 
 2.x 需要支持 MCP 2026-07-28 的客户端。此命令启动 stdio 服务并等待客户端连接。
 升级旧配置前请看[迁移指南](docs/MCP_2026_MIGRATION.md)。
+无法升级的旧客户端可使用历史回滚制品 `@xiaohui-wang/mcpadvisor@1.0.5` 并恢复匹配的
+旧客户端和端点配置；它不是现代运行时。此处固定的包版本不代表本次发布新版本或上线第三方托管。
 
 ### 第三方安装器
 
@@ -99,10 +159,14 @@ CLI 不读取 `SEARCH_PROVIDER`、`SEARCH_LIMIT`、`SEARCH_MIN_SIMILARITY`；
 | 标注、指标及示意数据边界 | [搜索质量评估（英文）](docs/search-quality-evaluation.md) |
 | 浏览器与 Inspector 检查前置条件 | [Inspector（英文）](docs/inspector-ui-testing.md) |
 | 现代协议与回滚边界 | [迁移指南（英文）](docs/MCP_2026_MIGRATION.md) |
-| 较早的运行排障资料 | [故障排除](docs/TROUBLESHOOTING.zh-CN.md) |
+| 运行排障资料 | [故障排除](docs/TROUBLESHOOTING.zh-CN.md) |
 
-故障排除的托管相关修订由 PR #40 单独跟进；当前传输行为以迁移指南为准，
-这里没有引入尚未合并的托管配置。
+托管相关文档 [PR #40](https://github.com/istarwyh/mcpadvisor/pull/40) 已于
+2026-10-31 UTC 合并；文档交付不等于托管迁移完成。据
+[#36 验收记录](https://github.com/istarwyh/mcpadvisor/issues/36#issuecomment-6563194508)，
+真实网关鉴权、代理及元数据行为、工具调用与回滚仍待验收。
+当前边界见迁移指南和[托管状态（英文）](docs/CHATMCP_HOSTING.md)。
+推荐质量仍由 [#13](https://github.com/istarwyh/mcpadvisor/issues/13) 单独验收。
 
 ## 验证修改
 
@@ -120,9 +184,11 @@ Playwright 聚合套件是 `pnpm run test:e2e`（`scripts/e2e/e2e.run.sh`），
 
 ## 后续方向
 
-[路线图](docs/ROADMAP.md) 保留历史计划，不承诺原定日期。
+[路线图](docs/ROADMAP.md) 优先验证生产 Agent 的 Server 级发现价值，并保留从海量 MCP 中
+发现与选择、反馈学习、动态规划与编排、SDK 和生态扩展的原有愿景及历史计划，
+不承诺原定日期。企业内部发现与个人开发环境接入继续并存。
 Cline 和 FlashRank 已是可选实现，不能继续列为未实现 TODO。
-新的提供者、质量结论和部署都需要独立范围与证据。
+依据真实任务、安全隔离测试和独立评测结果决定是否继续扩展。
 
 [文档核对记录（英文）](docs/DOCUMENTATION_REVIEW.md) 说明源码基线、验证边界及语言镜像规则。
 欢迎通过明确的 issue 与经过验证的小范围 PR 贡献。
